@@ -1,0 +1,970 @@
+Let's design this as a **production-grade Study Tracker SaaS application**, not just a basic CRUD project.
+
+Since you're building the backend with Spring Boot and PostgreSQL, I'd recommend a modular monolithic architecture initially. It will give you enterprise-level separation of concerns without the complexity of microservices.
+
+The application should help users:
+
+- Register, log in, and manage their profiles.
+- Create learning goals and milestones.
+- Break milestones into smaller sub-milestones.
+- Set deadlines and track daily progress.
+- Track study hours and consistency.
+- Visualize progress through dashboards, calendars, and analytics.
+- Maintain daily study logs and notes.
+- Receive reminders and notifications.
+
+# **1. Application architecture**
+
+## **Study Tracker**
+
+HIGH-LEVEL BACKEND ARCHITECTURE
+
+**Client Applications**
+
+Next.js Web App · Mobile App
+
+**API Gateway / Spring Security**
+
+JWT · Authentication · Authorization · Rate Limiting
+
+**User Module**
+
+Profile, Auth, Roles
+
+**Goal Module**
+
+Goals, Milestones
+
+**Study Module**
+
+Tasks, Sessions, Logs
+
+**Tracking Module**
+
+Calendar, Streaks
+
+**Analytics Module**
+
+Statistics, Reports
+
+**Notification Module**
+
+Reminders, Alerts
+
+**Infrastructure Layer**
+
+PostgreSQL · Redis · Scheduler · Email Service
+
+**Recommended stack**
+
+| Layer              | Technology                  |
+| ------------------ | --------------------------- |
+| Backend            | Java 21 + Spring Boot       |
+| Security           | Spring Security + JWT       |
+| Database           | PostgreSQL                  |
+| ORM                | Spring Data JPA / Hibernate |
+| Cache              | Redis                       |
+| Validation         | Jakarta Validation          |
+| API documentation  | Swagger / OpenAPI           |
+| Database migration | Flyway                      |
+| Testing            | JUnit 5 + Mockito           |
+| Build              | Maven                       |
+| Deployment         | Docker + AWS                |
+| Frontend           | Next.js + TypeScript        |
+| UI                 | Tailwind + shadcn/ui        |
+
+# **2. Core application modules**
+
+I'd divide the application into these modules.
+
+| Module               | Responsibility                             |
+| -------------------- | ------------------------------------------ |
+| Authentication       | Registration, login, logout, refresh token |
+| User Management      | Profile, preferences, account settings     |
+| Goal Management      | Learning goals and milestones              |
+| Milestone Management | Sub-milestones and hierarchy               |
+| Task Management      | Daily and scheduled tasks                  |
+| Study Tracking       | Study sessions and time tracking           |
+| Calendar             | Daily, weekly, monthly tracking            |
+| Progress             | Completion percentage and progress history |
+| Analytics            | Study hours, consistency, productivity     |
+| Notification         | Reminders and alerts                       |
+| Gamification         | Streaks, achievements, badges              |
+
+# **3. Database design**
+
+This is the most important part. Design the database properly before implementing APIs.
+
+## **A. User and authentication**
+
+**1. users**
+
+| Column            | Type      | Description             |
+| ----------------- | --------- | ----------------------- |
+| id                | BIGINT    | Primary key             |
+| name              | VARCHAR   | Full name               |
+| email             | VARCHAR   | Unique email            |
+| password          | VARCHAR   | Encrypted password      |
+| user_role         | VARCHAR   | USER / ADMIN            |
+| employment_status | VARCHAR   | STUDENT / EMPLOYED etc. |
+| is_verified       | BOOLEAN   | Email verification      |
+| created_at        | TIMESTAMP | Registration date       |
+| updated_at        | TIMESTAMP | Last update             |
+
+**2. refresh_tokens**
+
+| Column     | Type      |
+| ---------- | --------- |
+| id         | BIGINT    |
+| user_id    | BIGINT    |
+| token_hash | VARCHAR   |
+| expires_at | TIMESTAMP |
+| revoked    | BOOLEAN   |
+| created_at | TIMESTAMP |
+
+**3. user_preferences**
+
+- user_id
+- timezone
+- preferred_study_hours
+- daily_study_goal_minutes
+- theme
+- reminder_enabled
+- preferred_language
+
+## **B. Goal and milestone management**
+
+This is the heart of your application.
+
+**4. goals**
+
+A goal represents a major learning objective.
+
+Example:
+
+- Learn Java
+- Master Data Structures
+- Prepare for Infosys SP
+- Learn Spring Boot
+
+| Column      | Type      |
+| ----------- | --------- |
+| id          | BIGINT    |
+| user_id     | BIGINT    |
+| title       | VARCHAR   |
+| description | TEXT      |
+| category    | VARCHAR   |
+| priority    | ENUM      |
+| start_date  | DATE      |
+| target_date | DATE      |
+| status      | ENUM      |
+| created_at  | TIMESTAMP |
+| updated_at  | TIMESTAMP |
+
+Suggested statuses:
+
+`NOT_STARTED`, `IN_PROGRESS`, `COMPLETED`, `ON_HOLD`, `CANCELLED`
+
+**5. milestones**
+
+A goal can have multiple milestones.
+
+Example:
+
+Goal: Learn Spring Boot
+
+- Spring Core
+- Spring MVC
+- Spring Security
+- Spring Data JPA
+- Microservices
+
+| Column              | Type        |
+| ------------------- | ----------- |
+| id                  | BIGINT      |
+| goal_id             | BIGINT      |
+| parent_milestone_id | BIGINT NULL |
+| title               | VARCHAR     |
+| description         | TEXT        |
+| start_date          | DATE        |
+| due_date            | DATE        |
+| status              | ENUM        |
+| priority            | ENUM        |
+| position            | INTEGER     |
+| created_at          | TIMESTAMP   |
+| updated_at          | TIMESTAMP   |
+
+**Important design decision:** Use `parent_milestone_id` as a self-referencing foreign key.
+
+This allows unlimited hierarchy:
+
+**Goal: Master Spring Boot**
+
+**Milestone 1: Spring Security**
+
+↳ JWT Authentication
+
+↳ Refresh Tokens
+
+↳ Role-based Authorization
+
+**Milestone 2: Spring Data JPA**
+
+↳ Entity Relationships
+
+↳ Pagination and Sorting
+
+↳ Transactions
+
+You don't need separate `sub_milestones` and `milestones` tables. The self-referencing structure handles both.
+
+## **C. Task management**
+
+**6. tasks**
+
+Tasks are actionable items associated with milestones.
+
+| Column            | Type           |
+| ----------------- | -------------- |
+| id                | BIGINT         |
+| user_id           | BIGINT         |
+| milestone_id      | BIGINT NULL    |
+| title             | VARCHAR        |
+| description       | TEXT           |
+| scheduled_date    | DATE           |
+| due_date          | DATE NULL      |
+| estimated_minutes | INTEGER        |
+| priority          | ENUM           |
+| status            | ENUM           |
+| completed_at      | TIMESTAMP NULL |
+| created_at        | TIMESTAMP      |
+
+Statuses:
+
+`TODO`, `IN_PROGRESS`, `COMPLETED`, `SKIPPED`
+
+Example:
+
+For the Spring Security milestone:
+
+- Understand authentication
+- Implement JWT
+- Implement refresh token
+- Implement logout
+- Write unit tests
+
+**7. task_history**
+
+Maintain an audit trail when a task changes.
+
+- id
+- task_id
+- user_id
+- old_status
+- new_status
+- changed_at
+
+This allows you to show when a task was completed, reopened, or skipped.
+
+## **D. Study tracking**
+
+**8. study_sessions**
+
+This is a particularly valuable feature.
+
+Users can start and stop a study timer.
+
+| Column           | Type           |
+| ---------------- | -------------- |
+| id               | BIGINT         |
+| user_id          | BIGINT         |
+| goal_id          | BIGINT NULL    |
+| milestone_id     | BIGINT NULL    |
+| task_id          | BIGINT NULL    |
+| started_at       | TIMESTAMP      |
+| ended_at         | TIMESTAMP NULL |
+| duration_seconds | BIGINT         |
+| session_status   | ENUM           |
+| notes            | TEXT           |
+
+Example:
+
+A user studies Java for 90 minutes.
+
+- Start session: 10:00 AM
+- End session: 11:30 AM
+- Duration: 90 minutes
+- Associated milestone: Java Collections
+
+Don't calculate study duration using frontend values. Calculate and validate it on the backend.
+
+**9. daily_study_logs**
+
+Stores daily study summaries.
+
+| Column              | Type    |
+| ------------------- | ------- |
+| id                  | BIGINT  |
+| user_id             | BIGINT  |
+| study_date          | DATE    |
+| total_study_minutes | INTEGER |
+| completed_tasks     | INTEGER |
+| notes               | TEXT    |
+
+Add a unique constraint on `(user_id, study_date)`.
+
+You can aggregate sessions to update this summary.
+
+## **E. Tracking and analytics**
+
+**10. user_streaks**
+
+- id
+- user_id
+- current_streak
+- longest_streak
+- last_study_date
+
+**11. achievements**
+
+- id
+- name
+- description
+- achievement_type
+- threshold
+- icon
+
+**12. user_achievements**
+
+- id
+- user_id
+- achievement_id
+- unlocked_at
+
+**13. notifications**
+
+- id
+- user_id
+- title
+- message
+- notification_type
+- is_read
+- scheduled_at
+- created_at
+
+**14. audit_logs**
+
+- id
+- user_id
+- action
+- entity_type
+- entity_id
+- created_at
+
+This helps maintain an enterprise-style audit trail for important operations.
+
+# **4. Complete REST API design**
+
+Use a versioned API prefix:
+
+`/api/v1`
+
+I'd organize the endpoints as follows.
+
+## **A. Authentication APIs**
+
+Base URL: `/api/v1/auth`
+
+| Method | Endpoint               | Purpose                   |
+| ------ | ---------------------- | ------------------------- |
+| POST   | `/register`            | Register user             |
+| POST   | `/login`               | Login                     |
+| POST   | `/refresh`             | Refresh access token      |
+| POST   | `/logout`              | Logout current session    |
+| POST   | `/logout-all`          | Logout all devices        |
+| POST   | `/verify-email`        | Verify email              |
+| POST   | `/forgot-password`     | Request password reset    |
+| POST   | `/reset-password`      | Reset password            |
+| POST   | `/resend-verification` | Resend verification email |
+
+Example registration request:
+
+```
+{
+  "name": "Ankur Singh",
+  "email": "ankur@example.com",
+  "password": "StrongPassword123",
+  "employmentStatus": "STUDENT"
+}
+```
+
+Login response:
+
+```
+{
+  "accessToken": "jwt-access-token",
+  "tokenType": "Bearer",
+  "expiresIn": 900,
+  "user": {
+    "id": 1,
+    "name": "Ankur Singh",
+    "email": "ankur@example.com",
+    "role": "USER"
+  }
+}
+```
+
+Use a short-lived access token and rotate refresh tokens. Prefer storing the refresh token in an HttpOnly, Secure, SameSite cookie for a browser client.
+
+## **B. User APIs**
+
+Base URL: `/api/v1/users`
+
+| Method | Endpoint              | Purpose                  |
+| ------ | --------------------- | ------------------------ |
+| GET    | `/me`                 | Get current user         |
+| PUT    | `/me`                 | Update profile           |
+| PATCH  | `/me`                 | Partially update profile |
+| DELETE | `/me`                 | Delete account           |
+| GET    | `/me/preferences`     | Get preferences          |
+| PUT    | `/me/preferences`     | Update preferences       |
+| PATCH  | `/me/change-password` | Change password          |
+
+All `/me` APIs should identify the user through Spring Security's authenticated principal, not a user ID supplied by the frontend.
+
+## **C. Goal APIs**
+
+Base URL: `/api/v1/goals`
+
+| Method | Endpoint             | Purpose             |
+| ------ | -------------------- | ------------------- |
+| POST   | `/`                  | Create goal         |
+| GET    | `/`                  | Get all user goals  |
+| GET    | `/{goalId}`          | Get goal details    |
+| PUT    | `/{goalId}`          | Update goal         |
+| PATCH  | `/{goalId}/status`   | Change goal status  |
+| DELETE | `/{goalId}`          | Delete/archive goal |
+| GET    | `/{goalId}/progress` | Get goal progress   |
+
+Example create goal:
+
+```
+{
+  "title": "Master Spring Boot",
+  "description": "Become proficient in backend development",
+  "category": "PROGRAMMING",
+  "priority": "HIGH",
+  "startDate": "2026-12-03",
+  "targetDate": "2027-02-28"
+}
+```
+
+## **D. Milestone APIs**
+
+Base URL: `/api/v1`
+
+| Method | Endpoint                     | Purpose               |
+| ------ | ---------------------------- | --------------------- |
+| POST   | `/goals/{goalId}/milestones` | Create milestone      |
+| GET    | `/goals/{goalId}/milestones` | List goal milestones  |
+| GET    | `/milestones/{id}`           | Get milestone details |
+| PUT    | `/milestones/{id}`           | Update milestone      |
+| DELETE | `/milestones/{id}`           | Delete milestone      |
+| GET    | `/milestones/{id}/children`  | Get sub-milestones    |
+| POST   | `/milestones/{id}/children`  | Create sub-milestone  |
+| PATCH  | `/milestones/{id}/status`    | Update status         |
+| GET    | `/milestones/{id}/progress`  | Get progress          |
+| PATCH  | `/milestones/{id}/reorder`   | Change display order  |
+
+Example sub-milestone creation:
+
+```
+{
+  "title": "Implement JWT Authentication",
+  "description": "Implement access and refresh tokens",
+  "startDate": "2026-12-04",
+  "dueDate": "2026-12-08",
+  "priority": "HIGH"
+}
+```
+
+The backend should validate that the parent milestone belongs to a goal owned by the authenticated user.
+
+## **E. Task APIs**
+
+Base URL: `/api/v1/tasks`
+
+| Method | Endpoint             | Purpose                |
+| ------ | -------------------- | ---------------------- |
+| POST   | `/`                  | Create task            |
+| GET    | `/`                  | Get tasks with filters |
+| GET    | `/{taskId}`          | Get task details       |
+| PUT    | `/{taskId}`          | Update task            |
+| DELETE | `/{taskId}`          | Delete task            |
+| PATCH  | `/{taskId}/status`   | Update task status     |
+| PATCH  | `/{taskId}/complete` | Complete task          |
+| GET    | `/today`             | Today's tasks          |
+| GET    | `/upcoming`          | Upcoming tasks         |
+| GET    | `/overdue`           | Overdue tasks          |
+| GET    | `/{taskId}/history`  | Task history           |
+
+Example filtering:
+
+```
+GET /api/v1/tasks?status=TODO&priority=HIGH&page=0&size=10&sort=dueDate,asc
+```
+
+## **F. Study session APIs**
+
+Base URL: `/api/v1/study-sessions`
+
+| Method | Endpoint              | Purpose                |
+| ------ | --------------------- | ---------------------- |
+| POST   | `/start`              | Start study session    |
+| POST   | `/{sessionId}/pause`  | Pause session          |
+| POST   | `/{sessionId}/resume` | Resume session         |
+| POST   | `/{sessionId}/stop`   | Stop session           |
+| GET    | `/active`             | Get active session     |
+| GET    | `/`                   | Get session history    |
+| GET    | `/{sessionId}`        | Get session details    |
+| DELETE | `/{sessionId}`        | Delete/correct session |
+
+Example start session:
+
+```
+{
+  "goalId": 1,
+  "milestoneId": 5,
+  "taskId": 12
+}
+```
+
+The backend should enforce only one active session per user, unless you intentionally support concurrent sessions.
+
+For pause/resume, maintain session segments or pause timestamps. Don't simply subtract a single pause duration if multiple pauses are allowed.
+
+## **G. Calendar APIs**
+
+Base URL: `/api/v1/calendar`
+
+| Method | Endpoint                     | Purpose                |
+| ------ | ---------------------------- | ---------------------- |
+| GET    | `/day?date=2026-12-03`       | Daily overview         |
+| GET    | `/week?startDate=2026-12-01` | Weekly overview        |
+| GET    | `/month?year=2026&month=12`  | Monthly overview       |
+| GET    | `/activity`                  | Calendar activity data |
+
+The calendar should combine:
+
+- Scheduled tasks
+- Completed tasks
+- Milestone deadlines
+- Study sessions
+- Daily study hours
+
+## **H. Analytics APIs**
+
+Base URL: `/api/v1/analytics`
+
+| Method | Endpoint         | Purpose                    |
+| ------ | ---------------- | -------------------------- |
+| GET    | `/dashboard`     | Dashboard summary          |
+| GET    | `/study-summary` | Study time statistics      |
+| GET    | `/weekly`        | Weekly analytics           |
+| GET    | `/monthly`       | Monthly analytics          |
+| GET    | `/streaks`       | Streak information         |
+| GET    | `/goal-progress` | Goal completion statistics |
+| GET    | `/productivity`  | Productivity insights      |
+
+Example dashboard response:
+
+```
+{
+  "totalGoals": 5,
+  "activeGoals": 3,
+  "completedGoals": 2,
+  "totalStudyMinutes": 2400,
+  "todayStudyMinutes": 120,
+  "tasksCompletedToday": 4,
+  "pendingTasks": 8,
+  "currentStreak": 7,
+  "longestStreak": 15,
+  "overallProgress": 65.5
+}
+```
+
+## **I. Notifications APIs**
+
+Base URL: `/api/v1/notifications`
+
+| Method | Endpoint     | Purpose                      |
+| ------ | ------------ | ---------------------------- |
+| GET    | `/`          | Get notifications            |
+| GET    | `/unread`    | Get unread notifications     |
+| PATCH  | `/{id}/read` | Mark as read                 |
+| PATCH  | `/read-all`  | Mark all as read             |
+| DELETE | `/{id}`      | Delete notification          |
+| GET    | `/settings`  | Get notification settings    |
+| PUT    | `/settings`  | Update notification settings |
+
+## **J. Achievements APIs**
+
+Base URL: `/api/v1/achievements`
+
+| Method | Endpoint      | Purpose             |
+| ------ | ------------- | ------------------- |
+| GET    | `/`           | List achievements   |
+| GET    | `/me`         | User's achievements |
+| GET    | `/me/summary` | Achievement summary |
+
+# **5. Dashboard UI structure**
+
+Your frontend should feel like a professional productivity SaaS application.
+
+I'd recommend this sidebar structure:
+
+**StudyFlow**
+
+Proposed UI
+
+**WORKSPACE**
+
+&#x20;Dashboard
+
+&#x20;My Goals
+
+&#x20;Tasks
+
+&#x20;Calendar
+
+&#x20;Study Timer
+
+**INSIGHTS**
+
+&#x20;Analytics
+
+&#x20;Streaks
+
+&#x20;Achievements
+
+**ACCOUNT**
+
+&#x20;Profile
+
+&#x20;Settings
+
+DAILY STUDY GOAL
+
+# **2h / 4h**
+
+**50%**
+
+## **Dashboard components**
+
+# **05**
+
+Active Goals
+
+# **24h**
+
+Study Hours
+
+# **07**
+
+Current Streak
+
+# **32**
+
+Tasks Completed
+
+Other dashboard sections:
+
+- Today's schedule
+- Active goals with progress bars
+- Upcoming deadlines
+- Weekly study activity heatmap
+- Recent study sessions
+- Pending tasks
+- Study consistency graph
+
+# **6. Spring Boot project structure**
+
+I recommend a package-by-feature architecture rather than putting all controllers, services, and repositories in separate global folders.
+
+```
+com.studyflow
+│
+├── StudyFlowApplication.java
+│
+├── config
+│   ├── SecurityConfig.java
+│   ├── CorsConfig.java
+│   ├── OpenApiConfig.java
+│   ├── RedisConfig.java
+│   └── AsyncConfig.java
+│
+├── common
+│   ├── exception
+│   │   ├── GlobalExceptionHandler.java
+│   │   ├── NotFoundException.java
+│   │   ├── BadRequestException.java
+│   │   └── ConflictException.java
+│   ├── response
+│   │   └── ApiResponse.java
+│   ├── enums
+│   └── util
+│
+├── auth
+│   ├── controller
+│   ├── service
+│   ├── repository
+│   ├── dto
+│   ├── entity
+│   └── security
+│
+├── user
+│   ├── controller
+│   ├── service
+│   ├── repository
+│   ├── dto
+│   └── entity
+│
+├── goal
+│   ├── controller
+│   ├── service
+│   ├── repository
+│   ├── dto
+│   └── entity
+│
+├── milestone
+├── task
+├── study
+├── calendar
+├── analytics
+├── notification
+├── achievement
+│
+└── scheduler
+```
+
+Each feature should own its DTOs, entities, repository, service, and controller.
+
+For larger modules, separate service interfaces and implementations.
+
+# **7. Enterprise-level business rules**
+
+These are the things that will distinguish your project from a normal CRUD application.
+
+| Feature              | Business rule                                                           |
+| -------------------- | ----------------------------------------------------------------------- |
+| User isolation       | Users can access only their own data                                    |
+| Goal deletion        | Prefer soft deletion or archiving                                       |
+| Milestone hierarchy  | Prevent circular parent-child relationships                             |
+| Milestone completion | Parent completes only when its required children are completed          |
+| Progress             | Calculate from tasks or child milestones, not arbitrary frontend values |
+| Study sessions       | Prevent multiple active sessions                                        |
+| Daily tracking       | One daily summary per user per date                                     |
+| Streak               | Count consecutive qualifying study days                                 |
+| Deadlines            | Automatically identify overdue tasks                                    |
+| Audit                | Track important state changes                                           |
+| Timezone             | Store timestamps in UTC and display in user timezone                    |
+
+### **Important: Progress calculation**
+
+Don't allow the frontend to send:
+
+```
+{
+  "progress": 95
+}
+```
+
+Instead, calculate progress on the backend.
+
+For example:
+
+\\[ Progress = \frac{CompletedTasks}{TotalTasks}\times100 \\]
+
+If 8 out of 10 tasks are completed:
+
+\\[ Progress = 80\\% \\]
+
+For a milestone containing child milestones, you can calculate weighted progress from its children.
+
+Also define how empty milestones behave and how manually tracked milestones differ from task-driven milestones.
+
+### **Important: Security**
+
+Use:
+
+- JWT access tokens.
+- Refresh token rotation.
+- BCrypt password hashing.
+- `@PreAuthorize` where appropriate.
+- Ownership checks at the service layer.
+- DTOs instead of exposing JPA entities.
+- Bean Validation.
+- Rate limiting on authentication endpoints.
+- Audit logging for important actions.
+
+A user must never be able to access another user's goal by guessing its ID.
+
+# **8. Standard API response structure**
+
+Create a common API response format.
+
+Success:
+
+```
+{
+  "success": true,
+  "message": "Goal created successfully",
+  "data": {
+    "id": 101,
+    "title": "Master Spring Boot",
+    "status": "IN_PROGRESS"
+  },
+  "timestamp": "2026-12-03T12:00:00Z"
+}
+```
+
+Error:
+
+```
+{
+  "success": false,
+  "message": "Goal not found",
+  "errorCode": "GOAL_NOT_FOUND",
+  "timestamp": "2026-12-03T12:00:00Z",
+  "path": "/api/v1/goals/101"
+}
+```
+
+Use appropriate HTTP status codes:
+
+| Status | Usage                                     |
+| ------ | ----------------------------------------- |
+| 200    | Successful GET/UPDATE                     |
+| 201    | Resource created                          |
+| 204    | Successful deletion without response body |
+| 400    | Validation error                          |
+| 401    | Unauthorized                              |
+| 403    | Forbidden                                 |
+| 404    | Resource not found                        |
+| 409    | Duplicate/conflicting resource            |
+| 429    | Rate limit exceeded                       |
+| 500    | Internal server error                     |
+
+# **9. Recommended implementation roadmap**
+
+Don't implement all modules simultaneously. Build in phases.
+
+## **Development roadmap**
+
+1. **Phase 1 — Authentication and users**
+
+   Start here
+   - Registration and login
+   - JWT access and refresh tokens
+   - Logout and password management
+   - User profile and preferences
+2. **Phase 2 — Goals and milestones**
+   - Goal CRUD
+   - Milestone CRUD
+   - Nested sub-milestones
+   - Goal ownership and validation
+   - Progress calculation
+3. **Phase 3 — Task management**
+   - Task CRUD
+   - Task scheduling
+   - Task status management
+   - Task history
+   - Upcoming and overdue tasks
+4. **Phase 4 — Study tracking**
+   - Start/pause/resume/stop timer
+   - Study session history
+   - Daily study logs
+   - Study targets
+5. **Phase 5 — Dashboard and analytics**
+   - Dashboard API
+   - Weekly/monthly analytics
+   - Calendar integration
+   - Streak calculations
+6. **Phase 6 — Enterprise features**
+   - Notifications and reminders
+   - Achievements
+   - Redis caching
+   - Audit logs
+   - Background scheduling
+7. **Phase 7 — Production readiness**
+   - Unit and integration tests
+   - Docker Compose
+   - Flyway migrations
+   - Swagger documentation
+   - CI/CD and deployment
+
+# **10. My additional recommendations**
+
+I'd add these features after the core application is working:
+
+1. **Pomodoro timer:** 25-minute focus sessions, breaks, and configurable durations.
+2. **Study resources:** Attach links, PDFs, and notes to milestones.
+3. **Revision scheduler:** Schedule revision sessions after completing a topic.
+4. **Learning journal:** Record what you learned each day.
+5. **Focus score:** Calculate a productivity score based on planned versus completed study activity.
+6. **Goal templates:** Allow users to start with predefined learning paths, such as DSA, Java, Spring Boot, or frontend development.
+7. **Export reports:** Export study history and progress as PDF or CSV.
+8. **Recurring tasks:** Schedule daily, weekly, or custom recurring tasks.
+
+# **11. Final database relationship overview**
+
+Invalid or unsupported diagram
+
+```
+erDiagram
+    USERS ||--o{ GOALS : creates
+    USERS ||--o{ TASKS : owns
+    USERS ||--o{ STUDY_SESSIONS : records
+    USERS ||--o{ REFRESH_TOKENS : has
+    USERS ||--|| USER_PREFERENCES : configures
+    GOALS ||--o{ MILESTONES : contains
+    MILESTONES ||--o{ MILESTONES : contains
+    MILESTONES ||--o{ TASKS : includes
+    GOALS ||--o{ STUDY_SESSIONS : tracks
+    MILESTONES ||--o{ STUDY_SESSIONS : tracks
+    TASKS ||--o{ STUDY_SESSIONS : records
+    TASKS ||--o{ TASK_HISTORY : maintains
+    USERS ||--o{ DAILY_STUDY_LOGS : generates
+    USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ USER_ACHIEVEMENTS : earns
+    ACHIEVEMENTS ||--o{ USER_ACHIEVEMENTS : awarded
+```
+
+# **12. What I would build first**
+
+My suggested MVP is:
+
+- Authentication
+- User management
+- Goal management
+- Nested milestones
+- Task management
+- Study timer
+- Calendar
+- Dashboard
+
+This is already a substantial portfolio-level project. Redis, achievements, notifications, and advanced analytics can follow.
+
+**One architectural recommendation:** Start with a modular monolith. Don't introduce Kafka, API Gateway, or microservices just to make the project look enterprise-level. Add them only when you have an actual requirement.
+
+The quality of your database design, ownership checks, transaction handling, validation, testing, and API contracts will matter much more.
+
+## **Let's establish the initial implementation**
+
+Since you already have experience with Spring Security, JWT, PostgreSQL, and DTO-based development, I'd start by finalizing the entity relationships and then implement the authentication and goal modules.
+
+My recommended first milestone is to build the following six entities:
+
+`User → Goal → Milestone → Task → StudySession → DailyStudyLog`
+
+Once these are working correctly, the rest of the application can grow around them.
