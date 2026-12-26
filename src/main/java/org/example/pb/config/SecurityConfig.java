@@ -1,5 +1,6 @@
 package org.example.pb.config;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -25,10 +26,12 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity){
         httpSecurity.csrf(csrf->csrf.disable())
+                .cors(cors->{})
                 .authorizeHttpRequests(auth->
                         auth.requestMatchers("/api/auth/**")
                                 .permitAll()
                                 .anyRequest().authenticated())
+                
                 .addFilterBefore(jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class);
         return httpSecurity.build();

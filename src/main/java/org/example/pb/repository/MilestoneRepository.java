@@ -9,6 +9,5 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface MilestoneRepository extends JpaRepository<Milestone, UUID> {
-    Page<Milestone> findMilestoneByGoalIdAndUserId(UUID goalId,Long userId, Pageable pageable);
-    Optional<Milestone> findByIdAndGoalIdAndUserId(UUID id, UUID goalId, Long userId);
+    Page<Milestone> findByGoalId(UUID goalId, Pageable pageable);
 }

@@ -26,6 +26,7 @@ public class Task {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "milestone_id", nullable = false)
+    @JsonBackReference
     private Milestone milestone;
 
     @Column(nullable = false)

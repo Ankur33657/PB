@@ -1,8 +1,10 @@
+
 package org.example.pb.config;
 
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.example.pb.common.JwtHelper;
@@ -25,7 +27,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.jwtHelper = jwtHelper;
     }
 
-
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,
@@ -33,16 +34,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
-        String authHeader = request.getHeader("Authorization");
+        String token = extractToken(request);
 
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+        if (token == null || token.isBlank()) {
             filterChain.doFilter(request, response);
             return;
         }
 
         try {
-            String token = authHeader.substring(7);
-
             Claims claims = jwtHelper.getClaimsFromToken(token);
 
             String email = claims.get("email", String.class);
@@ -88,4 +87,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
     }
 
+    private String extractToken(HttpServletRequest request) {
+        // 1. Check Authorization header first
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            return authHeader.substring(7);
+        }
+
+        // 2. Fallback to HttpOnly cookie
+        if (request.getCookies() != null) {
+            for (Cookie cookie : request.getCookies()) {
+                if ("accessToken".equals(cookie.getName())) {
+                    return cookie.getValue();
+                }
+            }
+        }
+
+        return null;
+    }
 }

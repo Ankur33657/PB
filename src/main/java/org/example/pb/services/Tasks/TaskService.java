@@ -13,7 +13,8 @@ public interface TaskService {
     GoalResponseDto getGoalById(Long id, UUID goalId);
     Page<GoalResponseDto> getAllGoal(Long id, Pageable pageable);
     MilestoneResponseDto createMilestone(Long id, MilestoneRequestDto milestoneRequestDto);
-    TaskResponseDto createTask(TaskRequestDto taskRequestDto);
+    TaskResponseDto createTask(Long id,TaskRequestDto taskRequestDto);
     Page<MilestoneResponseDto> getAllMilestone(Long id,UUID goalId,Pageable pageable);
-    MilestoneResponseDto getMilestoneById(Long id,UUID goalId,UUID milestoneId);
+    MilestoneResponseDto getMilestoneById(Long id,UUID milestoneId);
+    Page<TaskResponseDto> getAllTasks(Long id,UUID milestoneId,Pageable pageable);
 }

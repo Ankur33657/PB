@@ -44,7 +44,7 @@ public class TaskServiceImpl implements TaskService{
     public GoalResponseDto createGoal(Long id, GoalRequestDto goalRequestDto) {
         User user=userRepository.findById(id).orElseThrow(()-> new NotFoundException("USER_NOT_FOUND"));
         Goal newGoal=new Goal();
-        String key=String.format("%s/goals/userId=%d&goalId=%s",Base_Key,id,newGoal.getId());
+        String key=String.format("%s/goals/goalId=%s",Base_Key,newGoal.getId());
         newGoal.setUser(user);
         newGoal.setTitle(goalRequestDto.getTitle());
         newGoal.setDescription(goalRequestDto.getDescription());
@@ -63,7 +63,7 @@ public class TaskServiceImpl implements TaskService{
     public GoalResponseDto UpdateGoal(Long id, GoalRequestDto goalRequestDto) {
         Goal goal=goalRepository.findById(goalRequestDto.getId()).orElseThrow(()->new NotFoundException("GOAL_WITH_ID_NOT_FOUND"));
         if(!goal.getUser().getId().equals(id))throw new ForbiddenException("ACCESS_DENIED");
-        String key=String.format("%s/goals/userId=%s&goalId=%s",Base_Key,id,goalRequestDto.getId());
+        String key=String.format("%s/goals/goalId=%s",Base_Key,goalRequestDto.getId());
         if(redisService.exists(key))redisService.delete(key);
 
         goal.setTitle(goalRequestDto.getTitle());
@@ -82,17 +82,17 @@ public class TaskServiceImpl implements TaskService{
 
     @Override
     public String deleteGoal(Long id, UUID goalId) {
-        String key=String.format("%s/goals/userId=%s&goalId=%s",Base_Key,id,goalId);
-        if(redisService.exists(key))redisService.delete(key);
+        String key=String.format("%s/goals/goalId=%s",Base_Key,goalId);
        Goal goal=goalRepository.findById(goalId).orElseThrow(()->new NotFoundException("GOAL_NOT_FOUND"));
        if(!goal.getUser().getId().equals(id))throw new ForbiddenException("ACCESS_DENIED");
+       if(redisService.exists(key))redisService.delete(key);
        goalRepository.delete(goal);
        return "GOAL_DELETE_SUCCESSFULLY";
     }
 
     @Override
     public GoalResponseDto getGoalById(Long id, UUID goalId) {
-        String key=String.format("%s/goals/userId=%s&goalId=%s",Base_Key,id,goalId);
+        String key=String.format("%s/goals/goalId=%s",Base_Key,goalId);
         if(redisService.exists(key))return redisService.get(key, GoalResponseDto.class);
 
         Goal goal=goalRepository.findById(goalId).orElseThrow(()->new NotFoundException("GOAL_NOT_FOUND"));
@@ -105,7 +105,7 @@ public class TaskServiceImpl implements TaskService{
 
     @Override
     public Page<GoalResponseDto> getAllGoal(Long id, Pageable pageable) {
-        String key=String.format("%s/goals/allgoals/userId=%s&page=%s&size=%s",Base_Key,id,pageable.getPageNumber(),pageable.getPageSize());
+        String key=String.format("%s/goals/userId=%s/allgoals/page=%s&size=%s",Base_Key,id,pageable.getPageNumber(),pageable.getPageSize());
         if(redisService.exists(key)){
             PageResponseDto<GoalResponseDto> cached = redisService.get(
                     key,
@@ -116,7 +116,7 @@ public class TaskServiceImpl implements TaskService{
                 return new PageImpl<>(cached.getContent(), pageable, cached.getTotalElements());
             }
         }
-       Page<Goal> goals=goalRepository.findGoalByUserId(id,pageable);
+       Page<Goal> goals=goalRepository.findByUserId(id,pageable);
        Page<GoalResponseDto> g= goals.map(goal->GoalResponseDto.toGoalResponseDto(goal));
        PageResponseDto<GoalResponseDto> dtoToCache = PageResponseDto.from(g);
        redisService.set(key, dtoToCache);
@@ -129,7 +129,7 @@ public class TaskServiceImpl implements TaskService{
                 new NotFoundException("GOAL_NOT_FOUND"));
         if(!goal.getUser().getId().equals(id))throw  new ForbiddenException("ACCESS_DENIED");
         Milestone newMilestone = new Milestone();
-        String key=String.format("%s/milestones/userId=%s&milestoneId=%s",Base_Key,id,newMilestone.getId());
+        String key=String.format("%s/milestones/milestoneId=%s",Base_Key,newMilestone.getId());
         newMilestone.setUserId(id);
         newMilestone.setGoalId(milestoneRequestDto.getGoalId());
         newMilestone.setTitle(milestoneRequestDto.getTitle());
@@ -148,11 +148,12 @@ public class TaskServiceImpl implements TaskService{
     }
 
     @Override
-    public TaskResponseDto createTask(TaskRequestDto taskRequestDto) {
+    public TaskResponseDto createTask(Long id,TaskRequestDto taskRequestDto) {
         Milestone milestone=milestoneRepository.findById(taskRequestDto.getMilestoneId()).orElseThrow(()->
                 new NotFoundException("MILESTONE_NOT_FOUND"));
+        if(!milestone.getUserId().equals(id))throw new ForbiddenException("ACCESS_DENIED");
         Task task=new Task();
-        String key=String.format("%s/tasks/milestoneId=%s&taskId=%s",Base_Key,taskRequestDto.getMilestoneId(),task.getId());
+        String key=String.format("%s/tasks/taskId=%s",Base_Key,task.getId());
         task.setMilestone(milestone);
         task.setTitle(taskRequestDto.getTitle());
         task.setDescription(taskRequestDto.getDescriptions());
@@ -167,7 +168,9 @@ public class TaskServiceImpl implements TaskService{
 
     @Override
     public Page<MilestoneResponseDto> getAllMilestone(Long id, UUID goalId, Pageable pageable) {
-       String key=String.format("%s/milestone/allMilestone/userId=%s&goalId=%s&page=%s&size=%s",Base_Key,id,goalId,pageable.getPageNumber(),pageable.getPageSize());
+        Goal goal=goalRepository.findById(goalId).orElseThrow(()->new NotFoundException("GOAL_NOT_FOUND"));
+        if(!goal.getUser().getId().equals(id))throw new ForbiddenException("ACCESS_DENIED");
+       String key=String.format("%s/milestone/allMilestone/goalId=%s&page=%s&size=%s",Base_Key,goalId,pageable.getPageNumber(),pageable.getPageSize());
        if(redisService.exists(key)){
            PageResponseDto<MilestoneResponseDto> cached = redisService.get(
                    key,
@@ -178,7 +181,7 @@ public class TaskServiceImpl implements TaskService{
                return new PageImpl<>(cached.getContent(), pageable, cached.getTotalElements());
            }
        }
-      Page<Milestone> milestones=milestoneRepository.findMilestoneByGoalIdAndUserId(goalId,id,pageable);
+       Page<Milestone> milestones=milestoneRepository.findByGoalId(goalId,pageable);
        Page<MilestoneResponseDto> m=milestones.map(milestone->MilestoneResponseDto.toMilestoneResponseDto(milestone));
        PageResponseDto<MilestoneResponseDto> dtoToCache=PageResponseDto.from(m);
        redisService.set(key,dtoToCache);
@@ -188,13 +191,37 @@ public class TaskServiceImpl implements TaskService{
     }
 
     @Override
-    public MilestoneResponseDto getMilestoneById(Long id, UUID goalId, UUID milestoneId) {
-        String key=String.format("%s/milestone/userId=%s&goalId=%s&milestoneId=%s",Base_Key,id,goalId,milestoneId);
+    public MilestoneResponseDto getMilestoneById(Long id, UUID milestoneId) {
+        String key=String.format("%s/milestone/milestoneId=%s",Base_Key,milestoneId);
         if(redisService.exists(key))return redisService.get(key, MilestoneResponseDto.class);
-        Optional<Milestone> milestone=milestoneRepository.findByIdAndGoalIdAndUserId(milestoneId,goalId,id);
-        if(!milestone.isPresent())return null;
-        MilestoneResponseDto m=MilestoneResponseDto.toMilestoneResponseDto(milestone.get());
+        Milestone milestone=milestoneRepository.findById(milestoneId).orElseThrow(()->new NotFoundException("MILESTONE_NOT_FOUND"));
+        if(!milestone.getUserId().equals(id))throw new ForbiddenException("ACCESS_DENIED");
+        MilestoneResponseDto m=MilestoneResponseDto.toMilestoneResponseDto(milestone);
         redisService.set(key,m);
         return m;
+    }
+
+    @Override
+    public Page<TaskResponseDto> getAllTasks(Long id, UUID milestoneId, Pageable pageable) {
+        Milestone milestone=milestoneRepository.findById(milestoneId).orElseThrow(()->new NotFoundException("MILESTONE_NOT_FOUND"));
+        if(!milestone.getUserId().equals(id))throw new ForbiddenException("ACCESS_DENIED");
+        String key=String.format("%s/tasks/allTasks/milestoneId=%s&page=%s&size=%s",
+                Base_Key,milestoneId,
+                pageable.getPageNumber(),pageable.getPageSize());
+        if(redisService.exists(key)){
+            PageResponseDto<TaskResponseDto> cached=redisService.get(
+                    key,
+                    new TypeReference<PageResponseDto<TaskResponseDto>>() {}
+            );
+
+            if(cached!=null)return new PageImpl<>(cached.getContent(),pageable,cached.getTotalElements());
+
+        }
+        Page<Task> tasks=taskRepository.findByMilestoneId(milestoneId,pageable);
+        Page<TaskResponseDto> t=tasks.map(task->TaskResponseDto.toTaskResponseDto(task));
+        PageResponseDto<TaskResponseDto> dtoToCache=PageResponseDto.from(t);
+        redisService.set(key,dtoToCache);
+        return t;
+
     }
 }

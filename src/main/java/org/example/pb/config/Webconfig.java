@@ -1,0 +1,18 @@
+package org.example.pb.config;
+
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+@Configuration
+public class Webconfig implements WebMvcConfigurer {
+
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/api/**") // Apply to all /api endpoints (use "/**" for all)
+                .allowedOrigins("http://localhost:3000", "http://localhost:5173") // Frontend URLs
+                .allowedMethods("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS")
+                .allowedHeaders("*")
+                .allowCredentials(true); // Required if sending cookies or Authorization headers
+    }
+}
