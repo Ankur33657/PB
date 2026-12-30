@@ -3,6 +3,7 @@ package org.example.pb.services.Tasks;
 import org.example.pb.common.RedisService;
 import org.example.pb.dtos.PageResponseDto;
 import org.example.pb.dtos.Tasks.*;
+import org.example.pb.dtos.types.Status;
 import org.example.pb.exceptions.ForbiddenException;
 import org.example.pb.exceptions.NotFoundException;
 import org.example.pb.modules.Goal;
@@ -136,7 +137,7 @@ public class TaskServiceImpl implements TaskService{
         newMilestone.setDescriptions(milestoneRequestDto.getDescriptions());
         newMilestone.setStartDate(milestoneRequestDto.getStartDate());
         newMilestone.setDueDate(milestoneRequestDto.getDueDate());
-        newMilestone.setStatus(milestoneRequestDto.getStatus());
+        newMilestone.setStatus(Status.NOT_STARTED);
         newMilestone.setPriority(milestoneRequestDto.getPriority());
         milestoneRepository.save(newMilestone);
 

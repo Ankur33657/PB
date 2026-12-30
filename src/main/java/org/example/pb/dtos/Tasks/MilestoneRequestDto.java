@@ -32,9 +32,6 @@ public class MilestoneRequestDto {
 
     private LocalDateTime dueDate;
 
-    @Enumerated(EnumType.STRING)
-    private Status status;
-
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     private Priority priority;
